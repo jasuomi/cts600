@@ -62,7 +62,9 @@ LAST_SCREEN = DATA_SCREENS[-1][0]
 
 READING_KEYS = [reading for _k, _p, reading, _t in DATA_SCREENS if reading]
 
-_TEMP_RE = re.compile(r"T\s*(\d+)\s+(-?\d+)\s*°C")
+# The panel puts a minus sign in its own column, apart from the digits:
+# "T1 - 6°C" (seen live 2026-11-26, the first sub-zero walk).
+_TEMP_RE = re.compile(r"T\s*(\d+)\s+(-?)\s*(\d+)\s*°C")
 _IDLE_LINE2_RE = re.compile(r"^>(\d)< *(\d+)°C")  # same shape planner.py parses
 _SOFTA_RE = re.compile(r"SOFTA\s*(\d)\s+(\d+\.\d+)")
 
@@ -106,7 +108,7 @@ def _classify(l1: str, l2: str) -> Screen:
             m = _TEMP_RE.search(l2)
             if not m or int(m.group(1)) != t_number:
                 return Screen("unknown", l1, l2)
-            temp = int(m.group(2))
+            temp = int(m.group(2) + m.group(3))
             return Screen(key, l1, l2, reading, f"{temp}°C", float(temp))
         if prefix == "SOFTA":
             # Still told apart, so a walk can verify both SOFTA screens.

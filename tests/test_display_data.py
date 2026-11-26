@@ -43,6 +43,11 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual((s.key, s.reading, s.value, s.number), ("HUONE", "room", "23°C", 23.0))
         s = classify("ULKOILMA", "T1  -5°C")
         self.assertEqual((s.reading, s.value), ("outdoor", "-5°C"))
+        # the panel's real layout: the sign in its own column (2026-11-26)
+        s = classify("ULKOILMA", "T1 - 6°C")
+        self.assertEqual((s.key, s.value, s.number), ("ULKOILMA", "-6°C", -6.0))
+        s = classify("ULKOILMA", "T1 -12°C")
+        self.assertEqual((s.key, s.value, s.number), ("ULKOILMA", "-12°C", -12.0))
 
     def test_wrong_t_number_is_unknown(self):
         # line 1 already changed to HUONE, line 2 still from ULKOILMA
