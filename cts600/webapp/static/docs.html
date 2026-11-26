@@ -272,11 +272,13 @@
       </p>
       <p>
         It adds a <strong>climate</strong> entity (mode, setpoint, fan speed &mdash; the same
-        <code>POST /api/settings</code> guarded key-press flow as the dashboard buttons),
+        <code>POST /api/settings</code> guarded key-press flow as the dashboard buttons), a
+        <strong>water heater</strong> entity for the electric heater's hot-water setpoint
+        (SÄHKÖVAS, tank top T11, set through the LÄM.VESI menu below the idle screen),
         <strong>sensor</strong> entities for the six NÄYTÄ DATA ("SHOW DATA") temperatures plus
         operating state, <strong>binary sensors</strong> for the compressor/alarm/water-heating/
-        ventilation-boost flags and bus health, and <strong>buttons</strong> for Update and
-        Cancel. Options let readings refresh on a timer (off by default) and mark them
+        ventilation-boost flags and bus health, and <strong>buttons</strong> for Update,
+        Cancel and reading the hot-water setpoint. Options let readings refresh on a timer (off by default) and mark them
         unavailable after a configurable age.
       </p>
     </section>
@@ -289,7 +291,8 @@
         of them are register-unidentified. Negative outdoor temperatures haven't been observed
         yet, so that reconstruction is unverified below 0&nbsp;°C. The setpoint range accepted by
         <code>POST /api/settings</code> (5&ndash;30&nbsp;°C) is a guessed guard rail, not the
-        panel's actual documented range, which is unknown. The Finnish-only menu
+        panel's actual documented range, which is unknown; the same goes for the hot-water
+        setpoint's 10&ndash;80&nbsp;°C. The Finnish-only menu
         language requirement above has no workaround yet.
       </p>
     </section>

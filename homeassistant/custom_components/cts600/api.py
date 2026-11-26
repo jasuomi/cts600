@@ -40,9 +40,14 @@ class Cts600Client:
         return await self._request("GET", "/api/status")
 
     async def settings(self, **values: Any) -> None:
-        """Start a settings change (mode, setpoint, fan). Returns once the
+        """Start a settings change (mode, setpoint, fan, hot_water). Returns once the
         service accepted it; progress and outcome arrive in status["edit"]."""
         await self._request("POST", "/api/settings", {k: v for k, v in values.items() if v is not None})
+
+    async def read_hot_water(self) -> None:
+        """Start a visit to the hot-water setpoint screen (changes nothing);
+        the value arrives in status["readings"]["hot_water_setpoint"]."""
+        await self._request("POST", "/api/hot_water/read")
 
     async def refresh(self) -> None:
         """Start a NÄYTÄ DATA walk; outcome arrives in status["walk"]."""

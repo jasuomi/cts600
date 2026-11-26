@@ -211,6 +211,178 @@ class SettingsTests(unittest.TestCase):
                 walker.run()
 
 
+MENU_LINES = [("ETÄKYTKI", ""), ("26.11.26", "TO 14:05"), ("VIIKKO", "OHJELMA"), ("KESKUS", ""), ("LÄM.VESI", "")]
+
+
+class HotWaterPanel(EditPanel):
+    """EditPanel plus the menu below idle, as walked by the operator: Down
+    from plain idle through MENU_LINES, Enter on LÄM.VESI shows SÄHKÖVAS
+    with the setpoint, Enter there selects the value (Up/Down change it,
+    bounded), Enter confirms; Esc discards an edit, otherwise goes back one
+    level."""
+
+    def __init__(self, state, clock) -> None:
+        super().__init__(state, clock)
+        self.hw_saved = self.hw_edit = 57
+        self.hw_limits = (40, 70)
+        self.hw_editing = False
+        self.menu = list(MENU_LINES)
+
+    def lines(self):
+        kind, i = self.where
+        if kind == "menu":
+            return self.menu[i]
+        if kind == "sahko":
+            return ("SÄHKÖVAS", f"T11 {self.hw_edit}°C")
+        return super().lines()
+
+    def _apply(self, key):
+        kind, i = self.where
+        if self.ignore_next or kind not in ("menu", "sahko") and not (
+                kind == "idle" and self.field is None and self.on and key == "down"):
+            return super()._apply(key)
+        if kind == "idle":
+            self.where = ("menu", 0)
+        elif kind == "menu":
+            if key == "down":
+                self.where = ("menu", min(i + 1, len(self.menu) - 1))
+            elif key == "up":
+                self.where = ("menu", i - 1) if i else ("idle", 0)
+            elif key == "esc":
+                self.where = ("idle", 0)
+            elif key == "enter" and self.menu[i][0] == "LÄM.VESI":
+                self.where = ("sahko", 0)
+        elif self.hw_editing:
+            if key == "enter":
+                self.hw_saved, self.hw_editing = self.hw_edit, False
+            elif key == "esc":
+                self.hw_edit, self.hw_editing = self.hw_saved, False
+            elif key in ("up", "down"):
+                lo, hi = self.hw_limits
+                self.hw_edit = min(max(self.hw_edit + (1 if key == "up" else -1), lo), hi)
+        elif key == "enter":
+            self.hw_editing = True
+        elif key == "esc":
+            self.where = ("menu", len(self.menu) - 1)
+
+
+class HotWaterTests(unittest.TestCase):
+    PATH = ["down"] * 5 + ["enter"]
+
+    def setUp(self):
+        self.clock = FakeClock()
+        patcher = mock.patch.object(state_mod, "time", self.clock)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = state_mod.DeviceState(readings_path=None)
+        self.panel = HotWaterPanel(self.state, self.clock)
+        self.editor = panel_settings.SettingsEditor(
+            self.state, press=self.panel.press, clock=self.clock.time, sleep=self.panel.sleep,
+        )
+        self.panel.sleep(3.0)
+
+    def reading(self):
+        return self.state.status()["readings"].get("hot_water_setpoint")
+
+    def test_set(self):
+        result = self.editor.apply(hot_water=60)
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertEqual(result["message"], "hot water set to 60")
+        self.assertEqual(self.panel.hw_saved, 60)
+        self.assertEqual(self.panel.presses, self.PATH + ["enter", "up", "up", "up", "enter", "esc", "esc"])
+        self.assertEqual(self.panel.where, ("idle", 0))
+        self.assertEqual(self.reading()["number"], 60)
+
+    def test_lower(self):
+        result = self.editor.apply(hot_water=55)
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertEqual(self.panel.hw_saved, 55)
+
+    def test_read_changes_nothing(self):
+        result = self.editor.read_hot_water()
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertEqual(result["message"], "hot water setpoint is 57")
+        self.assertEqual(self.panel.presses, self.PATH + ["esc", "esc"])
+        self.assertEqual(self.reading()["number"], 57)
+        self.assertEqual(self.panel.where, ("idle", 0))
+
+    def test_already_set(self):
+        result = self.editor.apply(hot_water=57)
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertNotIn("up", self.panel.presses)
+        self.assertEqual(self.panel.presses.count("enter"), 1)
+
+    def test_limit(self):
+        result = self.editor.apply(hot_water=75)
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertIn("limit", result["message"])
+        self.assertEqual(self.panel.hw_saved, 70)
+        self.assertEqual(self.reading()["number"], 70)
+
+    def test_unexpected_menu_goes_back_with_esc_only(self):
+        self.panel.menu[2] = ("KELLO", "")  # not VIIKKO
+        result = self.editor.apply(hot_water=60)
+        self.assertEqual(result["outcome"], "stopped")
+        self.assertIn("unexpected screen after Down", result["message"])
+        self.assertIn("back to idle", result["message"])
+        self.assertEqual(self.panel.presses[:3], ["down"] * 3)
+        self.assertEqual(set(self.panel.presses[3:]), {"esc"})
+        self.assertEqual(self.panel.where, ("idle", 0))
+        self.assertEqual(self.panel.hw_saved, 57)
+
+    def test_lost_select_enter_is_caught(self):
+        # The selecting Enter lost: Up on an unselected value doesn't move it.
+        def lose(panel, key):
+            if key == "enter" and panel.presses.count("enter") == 2:
+                panel.ignore_next = 1
+        self.panel.on_press = lose
+        result = self.editor.apply(hot_water=60)
+        self.assertEqual(result["outcome"], "stopped")
+        self.assertIn("didn't change", result["message"])
+        self.assertEqual(self.panel.hw_saved, 57)
+        self.assertEqual(self.panel.where, ("idle", 0))
+
+    def test_discarded_edit_is_not_stored(self):
+        # A press that moves the value two steps: discarded, and the store
+        # keeps the value from before the edit.
+        self.editor.read_hot_water()
+
+        def double_up(panel, key):
+            if key == "up" and panel.presses.count("up") == 2:
+                panel.pending.append((panel.clock.t, "up"))
+        self.panel.on_press = double_up
+        result = self.editor.apply(hot_water=65)
+        self.assertEqual(result["outcome"], "stopped")
+        self.assertEqual(self.panel.hw_saved, 57)
+        self.assertEqual(self.reading()["number"], 57)
+        self.assertEqual(self.panel.where, ("idle", 0))
+
+    def test_refused_when_off(self):
+        self.panel.on = False
+        self.panel.sleep(3.0)
+        result = self.editor.apply(hot_water=60)
+        self.assertEqual(result["outcome"], "stopped")
+        self.assertEqual(self.panel.presses, [])
+
+    def test_with_room_setpoint(self):
+        result = self.editor.apply(setpoint=23, hot_water=58)
+        self.assertEqual(result["outcome"], "done", result)
+        self.assertEqual((self.panel.saved["setpoint"], self.panel.hw_saved), (23, 58))
+
+    def test_validation(self):
+        for value in (5, 90):
+            with self.assertRaises(ValueError):
+                panel_settings.validate(hot_water=value)
+        self.assertEqual(panel_settings.validate(hot_water=60), {"hot_water": 60})
+
+    def test_classify(self):
+        s = classify("SÄHKÖVAS", "T11 57°C..")
+        self.assertEqual((s.key, s.reading, s.number), ("SAHKOVAS", "hot_water_setpoint", 57.0))
+        self.assertEqual(classify("SÄHKÖVAS", "T12 57°C").key, "unknown")
+        self.assertEqual(classify("LÄM.VESI", "").key, "LAMVESI")
+        self.assertEqual(classify("26.11.26", "TO 14:05").key, "unknown")
+
+
 class StatusTests(unittest.TestCase):
     def test_status_shape(self):
         state = state_mod.DeviceState(readings_path=None)

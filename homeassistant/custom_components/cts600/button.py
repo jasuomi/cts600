@@ -1,4 +1,5 @@
-"""Buttons: start a readings update, and the six raw panel keys.
+"""Buttons: start a readings update, read the hot-water setpoint, and the
+six raw panel keys.
 
 The raw keys are disabled by default: one press moves the real panel's
 menu, and nothing checks where it lands. Use the climate entity for
@@ -24,6 +25,7 @@ async def async_setup_entry(
     async_add_entities([
         UpdateReadingsButton(coordinator),
         CancelUpdateButton(coordinator),
+        ReadHotWaterButton(coordinator),
         *(PanelKeyButton(coordinator, key) for key in PANEL_KEYS),
     ])
 
@@ -55,6 +57,23 @@ class CancelUpdateButton(Cts600Entity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self._call(self.coordinator.client.cancel_refresh)
+
+
+class ReadHotWaterButton(Cts600Entity, ButtonEntity):
+    """Visit the hot-water setpoint screen and back, so the water heater
+    entity knows its target. Takes about half a minute; changes nothing."""
+
+    _attr_translation_key = "read_hot_water"
+
+    def __init__(self, coordinator: Cts600Coordinator) -> None:
+        super().__init__(coordinator, "read_hot_water")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.control_enabled
+
+    async def async_press(self) -> None:
+        await self._call(self.coordinator.client.read_hot_water)
 
 
 class PanelKeyButton(Cts600Entity, ButtonEntity):

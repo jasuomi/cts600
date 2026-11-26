@@ -32,6 +32,12 @@ const fanValueEl = document.getElementById("fan-value");
 const fanDownBtn = document.getElementById("fan-down");
 const fanUpBtn = document.getElementById("fan-up");
 const editStatusEl = document.getElementById("edit-status");
+const hotWaterValueEl = document.getElementById("hotwater-value");
+const hotWaterDownBtn = document.getElementById("hotwater-down");
+const hotWaterUpBtn = document.getElementById("hotwater-up");
+const hotWaterSetBtn = document.getElementById("hotwater-set");
+const hotWaterReadBtn = document.getElementById("hotwater-read");
+const hotWaterNoteEl = document.getElementById("hotwater-note");
 
 // A reading older than this is shown grayed out.
 const STALE_SECONDS = 30 * 60;
@@ -103,6 +109,15 @@ let lastEdit = { running: false };
 // off switches the unit on first, same as the physical panel's Enter x2).
 const SETPOINT_RANGE = [5, 30];
 const FAN_RANGE = [1, 4];
+const HOT_WATER_RANGE = [10, 80];  // panel_settings.HOT_WATER_RANGE
+// The hot-water setpoint is in the menu below idle: each change is one walk
+// there and back (~30-60 s), so -/+ only pick the target and Set applies it.
+let hotWaterTarget = null;  // null: follow the value read from the panel
+
+function hotWaterCurrent() {
+  const reading = lastReadings.hot_water_setpoint;
+  return reading && reading.number != null ? Math.round(reading.number) : null;
+}
 
 // Register temperature statuses (sensor_regs.py): what the card says under
 // the value, and the longer explanation in its tooltip. Anything other than
@@ -219,6 +234,23 @@ function paintSettings() {
   setpointUpBtn.disabled = busy || isOff || !setpointKnown || p.setpoint >= SETPOINT_RANGE[1];
   fanDownBtn.disabled = busy || isOff || !fanKnown || p.fan <= FAN_RANGE[0];
   fanUpBtn.disabled = busy || isOff || !fanKnown || p.fan >= FAN_RANGE[1];
+  paintHotWater(busy, isOff);
+}
+
+function paintHotWater(busy, isOff) {
+  const reading = lastReadings.hot_water_setpoint;
+  const current = hotWaterCurrent();
+  const target = hotWaterTarget ?? current;
+  hotWaterValueEl.textContent = target != null ? `${target}°C` : "—";
+  hotWaterNoteEl.textContent = current == null
+    ? "not read yet"
+    : target !== current
+      ? `now ${current}°C, Set to change`
+      : `read ${formatAge(reading.age_s + elapsed())}`;
+  hotWaterDownBtn.disabled = busy || isOff || target == null || target <= HOT_WATER_RANGE[0];
+  hotWaterUpBtn.disabled = busy || isOff || target == null || target >= HOT_WATER_RANGE[1];
+  hotWaterSetBtn.disabled = busy || isOff || target == null || target === current;
+  hotWaterReadBtn.disabled = busy || isOff;
 }
 
 function paintEditStatus() {
@@ -274,6 +306,32 @@ fanDownBtn.addEventListener("click", () => {
 });
 fanUpBtn.addEventListener("click", () => {
   if (lastPanel && lastPanel.fan != null) applySetting({ fan: lastPanel.fan + 1 }, fanUpBtn);
+});
+hotWaterDownBtn.addEventListener("click", () => {
+  const t = hotWaterTarget ?? hotWaterCurrent();
+  if (t != null) { hotWaterTarget = t - 1; paintSettings(); }
+});
+hotWaterUpBtn.addEventListener("click", () => {
+  const t = hotWaterTarget ?? hotWaterCurrent();
+  if (t != null) { hotWaterTarget = t + 1; paintSettings(); }
+});
+hotWaterSetBtn.addEventListener("click", () => {
+  if (hotWaterTarget != null) applySetting({ hot_water: hotWaterTarget }, hotWaterSetBtn);
+});
+hotWaterReadBtn.addEventListener("click", async () => {
+  hotWaterReadBtn.disabled = true;
+  hidePressError();
+  try {
+    const res = await fetch("/api/hot_water/read", { method: "POST" });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      showPressError(`Hot water read not started: ${body.error || res.status}`);
+      paintSettings();
+    }
+  } catch (e) {
+    showPressError(`Hot water read not started: ${e}`);
+    paintSettings();
+  }
 });
 
 function capitalize(s) {
@@ -606,6 +664,7 @@ function connect() {
     }
     if (event.type === "edit_status") {
       lastEdit = { ...event.status, finished_age_s: event.status.running ? undefined : 0 };
+      if (!event.status.running) hotWaterTarget = null;
       snapshotReceivedAt = Date.now() / 1000;
       paintEditStatus();
       paintSettings();

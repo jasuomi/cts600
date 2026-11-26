@@ -153,6 +153,12 @@ converter) go in a drop-in rather than the unit:
   at all — see `display_decoder.py`'s notes), so rather than guess from
   the display, a status line under the controls says what's being changed
   and how far it's got, e.g. "Setting fan 3 → 4: step 2/5".
+  **Hot water** is the electric heater's setpoint (SÄHKÖVAS, tank top
+  T11): −/+ pick a target and **Set** applies it in one go, since each
+  change walks the menu there and back (~30–60 s). **Read** visits the
+  setpoint screen and back without changing anything; until it (or a
+  change, or someone visiting the screen at the panel) has run, the value
+  is unknown.
 - Buttons: On, Off, Up, Down, Enter, Esc. Each press is timed into the
   quiet gap between panel and controller exchanges. Editing settings by
   hand with these means counting Enter presses yourself (once = setpoint,
@@ -264,8 +270,15 @@ one place.
 - **Binary sensors**: compressor (status LED), alarm (LED blinking), water
   heating and ventilation boost (idle-screen flags), bus problem and panel
   operation running (diagnostic).
+- **Water heater** ("Hot water"): the electric heater's hot-water setpoint
+  (SÄHKÖVAS, 10–80 °C guard rail; the panel stops at its own limits and
+  the change reports where). Current temperature is the tank top (T11).
+  The target is unknown until the service has seen the setpoint screen:
+  press "Read hot water setpoint" once after install. A day-old setpoint
+  is still shown; the max-age option doesn't apply to it.
 - **Buttons**: Update readings, Cancel readings update (available while
-  one runs); the six raw panel keys (disabled by
+  one runs), Read hot water setpoint (visits the screen, changes nothing);
+  the six raw panel keys (disabled by
   default, since a raw press isn't checked).
 
 The integration's icon is `custom_components/cts600/brand/icon.png` (and
@@ -290,7 +303,8 @@ This is also what the dashboard's own Panel-page Settings controls use
 
 `POST /api/settings` with any of `mode` (`off`, `on`, `auto`, `cool`,
 `heat`), `setpoint` (5–30 °C — a loose guard, not the panel's actual
-documented range, which is unknown) and `fan` (1–4) presses keys the way a person
+documented range, which is unknown), `fan` (1–4) and `hot_water` (10–80 °C,
+see below) presses keys the way a person
 would (`panel_settings.py`): Enter to select the field (once = setpoint,
 twice = mode, three times = fan), Up/Down, Enter to confirm, Esc to leave
 the selection, then it reads the idle screen again to check the value
@@ -301,6 +315,17 @@ as Update apply: idle screen and no physical key in the last 10 s to
 start, stop on a physical key press or bus-health risk, and only one
 operation (Update, settings change) at a time. Each step takes a few
 seconds, since both display lines must be re-sent.
+
+**Hot water** (`hot_water`, applied last) is in the menu below the
+idle screen, path from the panel operator (2026-11-26): Down x5 from idle
+(ETÄKYTKIN, a date screen, VIIKKO, KESKUS, LÄM.VESI -- each one checked),
+Enter shows SÄHKÖVAS / "T11 57°C", Enter makes the value blink, Up/Down
+change it one degree at a time, Enter confirms, Esc x2 back to idle. Any
+unexpected screen or step is discarded with Esc, and only Esc is pressed
+from there until the idle screen is back. The confirmed value is stored
+with the readings (`hot_water_setpoint`); a discarded edit never is.
+`POST /api/hot_water/read` makes the same trip with no edit, to learn the
+current value. Refused while the unit is off.
 
 ## Capture and analysis
 
@@ -388,7 +413,7 @@ cts600/
   sensor_regs.py       register temperatures: low-byte reconstruction, anchoring, tracking
   panel_ops.py         shared guards for key-press sequences
   data_walk.py         guarded Update walk through the menu
-  panel_settings.py    guarded mode/setpoint/fan/on-off changes
+  panel_settings.py    guarded mode/setpoint/fan/on-off/hot-water changes
   state.py             device state, bus health, pub/sub for the web layer
   passive_listener.py  read thread; send_key() and read_sensor_block() (opt-in)
   master.py            key-press encoding (also a CLI)
@@ -396,6 +421,7 @@ cts600/
   regscan.py           FC3/FC4 research CLI (not used by the dashboard)
   capture_log.py       JSONL capture writer (--capture-file)
   webapp/server.py     FastAPI: /api/state, /api/status, /api/press, /api/settings,
+                       /api/hot_water/read,
                        /api/display_data/refresh, /ws, /ws/status
   webapp/static/       dashboard page, docs page
 homeassistant/custom_components/cts600/   Home Assistant integration

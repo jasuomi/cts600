@@ -48,6 +48,7 @@
     "button": {
       "update_readings": { "name": "Päivitä lukemat" },
       "cancel_update": { "name": "Peruuta lukemien päivitys" },
+      "read_hot_water": { "name": "Lue käyttöveden asetusarvo" },
       "key_esc": { "name": "Paneelin näppäin Esc" },
       "key_up": { "name": "Paneelin näppäin ylös" },
       "key_down": { "name": "Paneelin näppäin alas" },
@@ -68,6 +69,9 @@
         "name": "Viimeisin paneelitoiminto",
         "state": { "done": "Valmis", "cancelled": "Peruutettu", "stopped": "Keskeytyi" }
       }
+    },
+    "water_heater": {
+      "hot_water": { "name": "Käyttövesi" }
     }
   }
 }

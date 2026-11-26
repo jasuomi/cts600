@@ -214,6 +214,8 @@ main {
 .setting-btn.active { color: var(--amber); border-color: var(--amber); background: var(--amber-dim); }
 
 .stepper { display: flex; align-items: center; gap: 8px; }
+.hotwater-actions { margin-top: 6px; }
+.setting-note { margin-top: 4px; font-size: 11px; color: var(--text-dim); }
 
 .stepper-btn {
   font-family: inherit;

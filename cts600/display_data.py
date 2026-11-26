@@ -62,6 +62,29 @@ LAST_SCREEN = DATA_SCREENS[-1][0]
 
 READING_KEYS = [reading for _k, _p, reading, _t in DATA_SCREENS if reading]
 
+# The menu reached with Down from idle, as walked by the panel operator
+# (2026-11-26): ETÄKYTKIN, a date screen, VIIKKO, KESKUS, LÄM.VESI. Enter
+# on LÄM.VESI shows SÄHKÖVAS / "T11 57°C": the electric heater's hot-water
+# setpoint, measured at the tank top (T11). Enter there makes the value
+# blink, Up/Down change it, Enter confirms; Esc x2 is back on idle. Only
+# line 1 of the menu items is known, so they are told apart by it alone;
+# the date screen has no recognisable text and stays "unknown".
+# (screen key, line-1 prefix, reading key or None, T-number or None)
+MENU_SCREENS: list[tuple[str, str, str | None, int | None]] = [
+    ("ETAKYTKIN", "ETÄKYT", None, None),
+    ("VIIKKO", "VIIKKO", None, None),
+    ("KESKUS", "KESKUS", None, None),
+    ("LAMVESI", "LÄM.VES", None, None),
+    ("SAHKOVAS", "SÄHKÖVAS", "hot_water_setpoint", 11),
+]
+# Down presses from idle to LÄM.VESI; None = the date screen (any unknown screen).
+HOT_WATER_PATH: list[str | None] = ["ETAKYTKIN", None, "VIIKKO", "KESKUS", "LAMVESI"]
+MENU_KEYS = {key for key, *_rest in MENU_SCREENS}
+# Settings rather than measurements: the settings editor records them itself
+# once confirmed, so a change it discards never reaches the store.
+SETTING_READINGS = {"hot_water_setpoint"}
+STORED_READING_KEYS = READING_KEYS + sorted(SETTING_READINGS)
+
 # The panel puts a minus sign in its own column, apart from the digits:
 # "T1 - 6°C" (seen live 2026-11-26, the first sub-zero walk).
 _TEMP_RE = re.compile(r"T\s*(\d+)\s+(-?)\s*(\d+)\s*°C")
@@ -101,7 +124,7 @@ def _classify(l1: str, l2: str) -> Screen:
         # Line 2 shows the highlighted sub-item; line 1 alone for some layouts.
         return Screen("NAYTA_DATA" if "DATA" in f"{l1} {l2}" else "NAYTA", l1, l2)
 
-    for key, prefix, reading, t_number in DATA_SCREENS:
+    for key, prefix, reading, t_number in DATA_SCREENS + MENU_SCREENS:
         if not l1.startswith(prefix):
             continue
         if t_number is not None:
@@ -116,6 +139,8 @@ def _classify(l1: str, l2: str) -> Screen:
             if not m or m.group(1) not in ("1", "2"):
                 return Screen("unknown", l1, l2)
             return Screen(f"SOFTA{m.group(1)}", l1, l2, reading, m.group(2))
+        if key in MENU_KEYS:  # line 2 of a menu item isn't known; line 1 is enough
+            return Screen(key, l1, l2)
         if not l2:
             return Screen("unknown", l1, l2)
         return Screen(key, l1, l2, reading, l2)
@@ -178,7 +203,7 @@ class ReadingsStore:
             return
         try:
             data = json.loads(self._path.read_text(encoding="utf-8"))
-            self._readings = {k: v for k, v in data.items() if k in READING_KEYS}
+            self._readings = {k: v for k, v in data.items() if k in STORED_READING_KEYS}
         except Exception:
             log.exception("Couldn't read %s; starting with no readings", self._path)
 

@@ -48,6 +48,7 @@
     "button": {
       "update_readings": { "name": "Update readings" },
       "cancel_update": { "name": "Cancel readings update" },
+      "read_hot_water": { "name": "Read hot water setpoint" },
       "key_esc": { "name": "Panel key Esc" },
       "key_up": { "name": "Panel key Up" },
       "key_down": { "name": "Panel key Down" },
@@ -68,6 +69,9 @@
         "name": "Last panel operation",
         "state": { "done": "Done", "cancelled": "Cancelled", "stopped": "Stopped" }
       }
+    },
+    "water_heater": {
+      "hot_water": { "name": "Hot water" }
     }
   }
 }

@@ -80,8 +80,14 @@ def _last_operation(status: dict[str, Any]) -> tuple[str, dict[str, Any]] | None
     return max(finished, key=lambda item: item[1]["finished_at"], default=None)
 
 
+# Settings the service keeps among the readings (the hot-water setpoint):
+# not data-screen measurements, so they don't count as a readings update.
+SETTING_READINGS = {"hot_water_setpoint"}
+
+
 def _readings_updated(c: Cts600Coordinator, status: dict[str, Any]) -> datetime | None:
-    times = [r["at"] for r in (status.get("readings") or {}).values() if r.get("at")]
+    times = [r["at"] for k, r in (status.get("readings") or {}).items()
+             if r.get("at") and k not in SETTING_READINGS]
     return c.local_time(max(times)) if times else None
 
 

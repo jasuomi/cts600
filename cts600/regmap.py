@@ -78,9 +78,12 @@ DISPLAY_REG_END = 0x0FFF
 #       attribute bytes, which marks a selected field (display_decoder.py).
 #   0x020A (line 2, idle): ">N< MM.C" where N = fan speed digit,
 #       MM = room temperature setpoint in Celsius. In the water-heater
-#       submenu the same register instead shows "T1 NN.C" -- almost
-#       certainly the water tank sensor/setpoint, not yet confirmed
-#       against a dedicated capture the way the idle screen is.
+#       submenu the same register instead shows "T11 NN°C": the electric
+#       heater's hot-water setpoint, line 1 "SÄHKÖVAS". Path confirmed by
+#       the panel operator (2026-11-26): Down x5 from idle (ETÄKYTKIN,
+#       date, VIIKKO, KESKUS, LÄM.VESI), Enter -> SÄHKÖVAS, Enter selects
+#       (value blinks), Up/Down, Enter confirms, Esc x2 back to idle --
+#       see display_data.MENU_SCREENS and panel_settings.py.
 #
 # UI model, confirmed against the real panel by its operator: this
 # idle screen is read-only display, not an editable one. Up/Down don't

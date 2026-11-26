@@ -65,6 +65,19 @@
               <button class="stepper-btn" id="fan-up" aria-label="Increase fan speed">&plus;</button>
             </div>
           </div>
+          <div class="setting">
+            <div class="setting-label" title="The electric heater's setpoint (SÄHKÖVAS), measured at the tank top (T11)">Hot water</div>
+            <div class="stepper">
+              <button class="stepper-btn" id="hotwater-down" aria-label="Lower hot water target">&minus;</button>
+              <div class="stepper-value" id="hotwater-value">&mdash;</div>
+              <button class="stepper-btn" id="hotwater-up" aria-label="Raise hot water target">&plus;</button>
+            </div>
+            <div class="setting-buttons hotwater-actions">
+              <button class="setting-btn" id="hotwater-set">Set</button>
+              <button class="setting-btn" id="hotwater-read" title="Visit the setpoint screen and back, changing nothing">Read</button>
+            </div>
+            <div class="setting-note" id="hotwater-note"></div>
+          </div>
         </div>
         <div class="edit-status" id="edit-status" hidden></div>
         <div class="controls-grid" id="controls-frame" aria-label="Panel controls" hidden>

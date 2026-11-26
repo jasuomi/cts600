@@ -51,6 +51,17 @@ class StatusEndpointTests(unittest.TestCase):
         client = TestClient(server.create_app(self.state, listener=FakeListener()))
         self.assertEqual(client.post("/api/settings", json={"setpoint": 99}).status_code, 400)
         self.assertEqual(client.post("/api/settings", json={}).status_code, 400)
+        self.assertEqual(client.post("/api/settings", json={"hot_water": 95}).status_code, 400)
+
+    def test_hot_water_read_needs_control(self):
+        client = TestClient(server.create_app(self.state))
+        self.assertEqual(client.post("/api/hot_water/read").status_code, 503)
+
+    def test_hot_water_setpoint_in_status(self):
+        for reg, text in ((display_data.LINE1_REG, "SÄHKÖVAS"), (display_data.LINE2_REG, "T11 57°C")) * 2:
+            self.state.note_reg_block(3, 0x42, reg_block(reg, encode_line(text)))
+        body = TestClient(server.create_app(self.state)).get("/api/status").json()
+        self.assertEqual(body["readings"]["hot_water_setpoint"]["number"], 57)
 
     def test_ws_status_pushes_changes(self):
         client = TestClient(server.create_app(self.state))

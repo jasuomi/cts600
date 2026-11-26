@@ -36,6 +36,7 @@ STATUS = {
         "room": {"value": "23°C", "number": 23.0, "text": "HUONE T15 23°C", "at": NOW - 600},
         "outdoor": {"value": "11°C", "number": 11.0, "text": "ULKOILMA T1  11°C", "at": NOW - 7200},
         "status": {"value": "JÄÄH+VES", "number": None, "text": "NYKYTILA JÄÄH+VES", "at": NOW - 600},
+        "hot_water_setpoint": {"value": "57°C", "number": 57.0, "text": "SÄHKÖVAS T11 57°C", "at": NOW - 86400},
     },
     "walk": {"running": False},
     "edit": {"running": False},
@@ -59,10 +60,11 @@ def client():
         patch(f"{CLIENT}.refresh", AsyncMock()) as refresh,
         patch(f"{CLIENT}.cancel_refresh", AsyncMock()) as cancel_refresh,
         patch(f"{CLIENT}.press", AsyncMock()) as press,
+        patch(f"{CLIENT}.read_hot_water", AsyncMock()) as read_hot_water,
         patch(f"{CLIENT}.listen", side_effect=listen) as listen_mock,
     ):
         yield type("Mocks", (), dict(status=status, settings=settings, refresh=refresh,
-                                     cancel_refresh=cancel_refresh,
+                                     cancel_refresh=cancel_refresh, read_hot_water=read_hot_water,
                                      press=press, listen=listen_mock))
 
 
@@ -216,3 +218,40 @@ async def test_control_disabled_and_silent_bus(hass: HomeAssistant, client) -> N
     assert hass.states.get("binary_sensor.nilan_cts600_bus_problem").state == "on"
     assert hass.states.get("button.nilan_cts600_update_readings").state == "unavailable"
     assert hass.states.get("sensor.nilan_cts600_room_temperature").state == "23.0"
+
+
+async def test_water_heater(hass: HomeAssistant, client) -> None:
+    status = deepcopy(STATUS)
+    status["sensors"] = {"tank_top": {"value": 55.3, "status": "ok", "t_number": 11, "register": 10, "at": NOW - 5}}
+    client.status.return_value = status
+    # The setpoint is a setting, not a reading: a day-old value still counts.
+    await setup(hass, options={"max_age_minutes": 60})
+    entity_id = "water_heater.nilan_cts600_hot_water"
+    heater = hass.states.get(entity_id)
+    assert heater.state == "on"
+    assert heater.attributes["temperature"] == 57.0
+    assert heater.attributes["current_temperature"] == 55.3
+    assert heater.attributes["water_heating"] is True
+
+    await hass.services.async_call("water_heater", "set_temperature",
+                                   {"entity_id": entity_id, "temperature": 60}, blocking=True)
+    client.settings.assert_awaited_with(hot_water=60)
+
+    await hass.services.async_call("button", "press",
+                                   {"entity_id": "button.nilan_cts600_read_hot_water_setpoint"}, blocking=True)
+    client.read_hot_water.assert_awaited_once()
+
+    client.settings.side_effect = Cts600RequestError(409, "a panel operation is already running")
+    with pytest.raises(HomeAssistantError, match="already running"):
+        await hass.services.async_call("water_heater", "set_temperature",
+                                       {"entity_id": entity_id, "temperature": 61}, blocking=True)
+
+
+async def test_water_heater_setpoint_not_read_yet(hass: HomeAssistant, client) -> None:
+    status = deepcopy(STATUS)
+    del status["readings"]["hot_water_setpoint"]
+    client.status.return_value = status
+    await setup(hass)
+    heater = hass.states.get("water_heater.nilan_cts600_hot_water")
+    assert heater.attributes["temperature"] is None
+    assert heater.attributes["current_temperature"] is None

@@ -412,6 +412,13 @@ class DeviceState:
         screen, _ = screen_at
         if screen.reading is None:
             return
+        if screen.reading in display_data.SETTING_READINGS and self.edit_status.get("running"):
+            return  # mid-edit values may yet be discarded; the editor records the confirmed one
+        self.record_reading(screen, now)
+
+    def record_reading(self, screen: display_data.Screen, now: float | None = None) -> None:
+        """Store and publish a data screen's value."""
+        now = time.time() if now is None else now
         changed = self.readings.update(screen, now)
         if self.sensors.on_display(screen.reading, screen.number, now):
             self._log_and_publish({"type": "sensors", "cause": "anchor", "key": screen.reading})

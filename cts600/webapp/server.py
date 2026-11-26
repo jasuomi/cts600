@@ -8,9 +8,11 @@
                                    refresh every reading (--enable-control
                                    only; see data_walk.py for the guards)
 - POST /api/display_data/cancel  -> stop a running refresh; it Escs back to idle
-- POST /api/settings            -> change mode/setpoint/fan through the panel's
-                                   own menu (--enable-control only; see
+- POST /api/settings            -> change mode/setpoint/fan/hot_water through the
+                                   panel's own menu (--enable-control only; see
                                    panel_settings.py for the guards)
+- POST /api/hot_water/read      -> visit the hot-water setpoint screen and back,
+                                   changing nothing (--enable-control only)
 - POST /api/read                -> one read-only FC1-4 query, for exploring
                                    registers and bits (--enable-control only)
 - POST /api/note                -> add a note to the frame log / capture file
@@ -70,6 +72,7 @@ class SettingsBody(BaseModel):
     mode: str | None = None
     setpoint: int | None = None
     fan: int | None = None
+    hot_water: int | None = None
 
 
 class ReadBody(BaseModel):
@@ -438,7 +441,7 @@ def create_app(
                 status_code=503,
             )
         try:
-            panel_settings.validate(mode=body.mode, setpoint=body.setpoint, fan=body.fan)
+            panel_settings.validate(mode=body.mode, setpoint=body.setpoint, fan=body.fan, hot_water=body.hot_water)
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         if editor.running:
@@ -448,12 +451,36 @@ def create_app(
             try:
                 result = await asyncio.to_thread(
                     editor.apply, mode=body.mode, setpoint=body.setpoint, fan=body.fan,
+                    hot_water=body.hot_water,
                 )
                 state.add_note(f"settings change {result['outcome']}: {result['message']}")
             except OperationBusyError:
                 pass
 
         state.add_note(f"settings change started: {body.model_dump(exclude_none=True)}")
+        _background(_run())
+        return JSONResponse({"ok": True}, status_code=202)
+
+    @app.post("/api/hot_water/read")
+    async def post_hot_water_read():
+        """Show the hot-water setpoint screen and go back, changing nothing,
+        so the current value is known. Progress and outcome: status["edit"]."""
+        if editor is None:
+            return JSONResponse(
+                {"error": "Control is disabled -- start with --enable-control to read settings."},
+                status_code=503,
+            )
+        if editor.running:
+            return JSONResponse({"error": "a panel operation is already running"}, status_code=409)
+
+        async def _run() -> None:
+            try:
+                result = await asyncio.to_thread(editor.read_hot_water)
+                state.add_note(f"hot water read {result['outcome']}: {result['message']}")
+            except OperationBusyError:
+                pass
+
+        state.add_note("hot water read started")
         _background(_run())
         return JSONResponse({"ok": True}, status_code=202)
 
